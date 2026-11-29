@@ -5,13 +5,11 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 
-import androidx.appcompat.app.AppCompatActivity;
-
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 
-public class RegisterActivity extends AppCompatActivity {
+public class RegisterActivity extends RussianActivity {
     private Call<UserResponse> registration;
 
     @Override
@@ -36,7 +34,7 @@ public class RegisterActivity extends AppCompatActivity {
                 return;
             }
             if (address.isEmpty()) {
-                email.setError("Введите email.");
+                email.setError("Введите адрес электронной почты.");
                 return;
             }
             if (secret.length() < 8 || secret.length() > 128) {
@@ -58,7 +56,7 @@ public class RegisterActivity extends AppCompatActivity {
                     }
                     register.setEnabled(true);
                     status.setText(response.code() == 409
-                            ? "Логин или email уже используется."
+                            ? "Логин или адрес электронной почты уже используется."
                             : ApiClient.errorMessage(response.code()));
                 }
 

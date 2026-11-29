@@ -65,7 +65,7 @@ final class ScheduleScreen {
         rowButton(groupActions, "Обновить расписание", () ->
                 activity.request(api.refreshSchedule(activity.bearer()), this::show));
 
-        text(body, DAY.format(day) + " " + day.getYear(), 19, true);
+        text(body, DAY.format(day), 19, true);
         LinearLayout dayActions = row(body);
         rowButton(dayActions, "Назад", () -> selectDay(day.minusDays(1)));
         rowButton(dayActions, "Сегодня", () -> selectDay(LocalDate.now(PlannerActivity.PERM)));

@@ -4,6 +4,7 @@ import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Context;
 import android.graphics.Typeface;
+import android.os.LocaleList;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.View;
@@ -19,12 +20,11 @@ import androidx.core.view.WindowInsetsCompat;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Locale;
 import java.util.function.Consumer;
 
 final class PlannerViews {
-    static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM", new Locale("ru"));
-    static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("d MMM, HH:mm", new Locale("ru"));
+    static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEEE, dd.MM.uuuu", RussianActivity.RUSSIAN);
+    static final DateTimeFormatter DATE_TIME = DateTimeFormatter.ofPattern("dd.MM, HH:mm", RussianActivity.RUSSIAN);
 
     static int dp(Context context, int size) {
         return Math.round(size * context.getResources().getDisplayMetrics().density);
@@ -87,6 +87,7 @@ final class PlannerViews {
         input.setText(value);
         input.setInputType(InputType.TYPE_CLASS_TEXT
                 | (multiLine ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
+        input.setImeHintLocales(new LocaleList(RussianActivity.RUSSIAN));
         input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
         parent.addView(input, new LinearLayout.LayoutParams(-1, -2));
         return input;

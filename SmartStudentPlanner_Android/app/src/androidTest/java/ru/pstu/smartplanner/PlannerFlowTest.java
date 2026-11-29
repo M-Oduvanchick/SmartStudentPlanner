@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.DatePicker;
+import android.widget.EditText;
 
 import androidx.test.espresso.NoMatchingViewException;
 import androidx.test.espresso.UiController;
@@ -31,6 +32,7 @@ import static androidx.test.espresso.matcher.ViewMatchers.withHint;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 import static org.hamcrest.Matchers.startsWith;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assume.assumeTrue;
 
 @RunWith(AndroidJUnit4.class)
@@ -66,6 +68,13 @@ public class PlannerFlowTest {
         visible(withText("Аккаунт: " + username));
 
         clickText("Выбрать группу");
+        onView(withHint("Название группы")).check((view, error) -> {
+            if (error != null) {
+                throw error;
+            }
+            assertEquals("ru", view.getResources().getConfiguration().getLocales().get(0).getLanguage());
+            assertEquals("ru", ((EditText) view).getImeHintLocales().get(0).getLanguage());
+        });
         onView(withHint("Название группы")).perform(replaceText("ИВТ-25-1б"));
         closeSoftKeyboard();
         clickText("Найти");

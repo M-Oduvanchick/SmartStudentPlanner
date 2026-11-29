@@ -11,7 +11,6 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.appcompat.app.AppCompatActivity;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -27,7 +26,7 @@ import retrofit2.Response;
 
 import static ru.pstu.smartplanner.PlannerViews.*;
 
-public class PlannerActivity extends AppCompatActivity {
+public class PlannerActivity extends RussianActivity {
     static final ZoneId PERM = ZoneId.of("Asia/Yekaterinburg");
 
     private Session session;
@@ -243,6 +242,8 @@ public class PlannerActivity extends AppCompatActivity {
                     }
                 } else if (response.code() == 401) {
                     returnToLogin(true);
+                } else if (ApiClient.isMissingRoute(response)) {
+                    showError("В подключённой версии сервера нет этой функции. Обновите сервер.");
                 } else if (!handledError.test(response.code())) {
                     showError(ApiClient.errorMessage(response.code()));
                 }
