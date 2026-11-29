@@ -1,5 +1,8 @@
 import os
+import sys
 from datetime import datetime
+
+import httpx
 
 from .api_client import APIClient
 from .planner import Planner
@@ -7,6 +10,21 @@ from .gpio.virtual_gpio import VirtualGPIO
 
 
 def main():
+    try:
+        _run()
+    except httpx.RequestError as error:
+        print(
+            f"Ошибка соединения с backend: {error}",
+            file=sys.stderr,
+        )
+        print(
+            "Проверьте, что backend запущен и доступен по PLANNER_API_URL",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+
+def _run():
     base_url = os.getenv("PLANNER_API_URL", "http://localhost:8000")
     login = os.getenv("PLANNER_LOGIN", "student")
     password = os.getenv("PLANNER_PASSWORD", "secure-password")
