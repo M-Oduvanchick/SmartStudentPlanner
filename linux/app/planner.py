@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta
 
+import httpx
+
 
 class Planner:
     def __init__(self, api_client):
@@ -49,7 +51,13 @@ class Planner:
         return nearest
 
     def get_nearest_lesson(self):
-        schedule = self.api_client.get_schedule()
+        try:
+            schedule = self.api_client.get_schedule()
+        except httpx.HTTPStatusError as error:
+            if error.response.status_code == 404:
+                return None
+            raise
+
         lessons = schedule.get("lessons", [])
         if not lessons:
             return None
