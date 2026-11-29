@@ -16,6 +16,7 @@
 
     <EditText
         android:id="@+id/etUsername"
+        android:autofillHints="newUsername"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Логин (например, ivanov)"
@@ -23,6 +24,7 @@
 
     <EditText
         android:id="@+id/etEmail"
+        android:autofillHints="emailAddress"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Email"
@@ -31,6 +33,7 @@
 
     <EditText
         android:id="@+id/etPassword"
+        android:autofillHints="newPassword"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Пароль (минимум 8 символов)"
@@ -49,7 +52,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:textColor="#000000"
+        android:textColor="?android:attr/textColorPrimary"
         android:textAlignment="center" />
 
     <Button

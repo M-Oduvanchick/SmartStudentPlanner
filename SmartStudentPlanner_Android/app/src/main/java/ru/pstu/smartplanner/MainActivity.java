@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
+
 import androidx.appcompat.app.AppCompatActivity;
 
 import retrofit2.Call;
@@ -12,55 +13,78 @@ import retrofit2.Callback;
 import retrofit2.Response;
 
 public class MainActivity extends AppCompatActivity {
-
-    private EditText etIdentifier, etPassword;
-    private TextView tvStatus;
-    private Button btnLogin, btnGoToRegister;
+    private Call<TokenResponse> loginCall;
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_login); // Привязка к экрану входа
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Session session = new Session(this);
+        if (session.token() != null) {
+            openPlanner();
+            return;
+        }
 
-        etIdentifier = findViewById(R.id.etIdentifier);
-        etPassword = findViewById(R.id.etPassword);
-        tvStatus = findViewById(R.id.tvStatus);
-        btnLogin = findViewById(R.id.btnLogin);
-        btnGoToRegister = findViewById(R.id.btnGoToRegister);
+        setContentView(R.layout.activity_login);
+        PlannerViews.applyInsets(findViewById(android.R.id.content));
+        EditText identifier = findViewById(R.id.etIdentifier);
+        EditText password = findViewById(R.id.etPassword);
+        TextView status = findViewById(R.id.tvStatus);
+        Button login = findViewById(R.id.btnLogin);
+        Button register = findViewById(R.id.btnGoToRegister);
 
-        btnLogin.setOnClickListener(v -> {
-            String identifier = etIdentifier.getText().toString().trim();
-            String password = etPassword.getText().toString().trim();
-
-            if (identifier.isEmpty() || password.isEmpty()) {
-                tvStatus.setText("Заполните все поля");
+        login.setOnClickListener(view -> {
+            String name = identifier.getText().toString().trim();
+            String secret = password.getText().toString();
+            if (name.isEmpty() || secret.isEmpty()) {
+                status.setText("Введите логин и пароль.");
                 return;
             }
-
-            tvStatus.setText("Вход...");
-            LoginRequest request = new LoginRequest(identifier, password);
-
-            ApiClient.getApi().login(request).enqueue(new Callback<TokenResponse>() {
+            login.setEnabled(false);
+            register.setEnabled(false);
+            status.setText("Вход…");
+            loginCall = ApiClient.getApi().login(new LoginRequest(name, secret));
+            loginCall.enqueue(new Callback<TokenResponse>() {
                 @Override
                 public void onResponse(Call<TokenResponse> call, Response<TokenResponse> response) {
-                    if (response.isSuccessful() && response.body() != null) {
-                        tvStatus.setText("Успешный вход! Токен получен.");
-                        // Здесь потом можно сохранить токен в SharedPreferences
-                    } else {
-                        tvStatus.setText("Ошибка входа: " + response.code());
+                    if (call.isCanceled() || isFinishing()) {
+                        return;
                     }
+                    TokenResponse token = response.body();
+                    if (response.isSuccessful() && token != null && token.access_token != null
+                            && !token.access_token.isEmpty()) {
+                        session.save(token.access_token);
+                        openPlanner();
+                        return;
+                    }
+                    login.setEnabled(true);
+                    register.setEnabled(true);
+                    status.setText(ApiClient.errorMessage(response.code()));
                 }
 
                 @Override
-                public void onFailure(Call<TokenResponse> call, Throwable t) {
-                    tvStatus.setText("Сеть недоступна: " + t.getMessage());
+                public void onFailure(Call<TokenResponse> call, Throwable error) {
+                    if (!call.isCanceled() && !isFinishing()) {
+                        login.setEnabled(true);
+                        register.setEnabled(true);
+                        status.setText("Сервер недоступен. Попробуйте ещё раз.");
+                    }
                 }
             });
         });
+        register.setOnClickListener(view ->
+                startActivity(new Intent(this, RegisterActivity.class)));
+    }
 
-        btnGoToRegister.setOnClickListener(v -> {
-            Intent intent = new Intent(MainActivity.this, RegisterActivity.class);
-            startActivity(intent);
-        });
+    private void openPlanner() {
+        startActivity(new Intent(this, PlannerActivity.class));
+        finish();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (loginCall != null) {
+            loginCall.cancel();
+        }
+        super.onDestroy();
     }
 }

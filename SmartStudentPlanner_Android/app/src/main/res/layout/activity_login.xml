@@ -16,6 +16,7 @@
 
     <EditText
         android:id="@+id/etIdentifier"
+        android:autofillHints="username"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Логин или Email"
@@ -23,6 +24,7 @@
 
     <EditText
         android:id="@+id/etPassword"
+        android:autofillHints="password"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:hint="Пароль"
@@ -41,7 +43,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="16dp"
-        android:textColor="#000000"
+        android:textColor="?android:attr/textColorPrimary"
         android:textAlignment="center" />
 
     <Button

@@ -1,5 +1,8 @@
 package ru.pstu.smartplanner;
 
+import androidx.annotation.Keep;
+
+@Keep
 public class LoginRequest {
     public String identifier;
     public String password;

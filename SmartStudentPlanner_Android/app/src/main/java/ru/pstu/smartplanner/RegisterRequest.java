@@ -1,5 +1,8 @@
 package ru.pstu.smartplanner;
 
+import androidx.annotation.Keep;
+
+@Keep
 public class RegisterRequest {
     public String username;
     public String email;
