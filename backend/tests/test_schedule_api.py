@@ -10,6 +10,8 @@ from app.api.dependencies import get_pnrpu_schedule_client
 from app.integrations.pnrpu import ScheduleDocument, ScheduleSourceError
 from app.main import app
 from app.models.schedule import Schedule, ScheduleLesson, StudyGroup
+from app.repositories.schedules import ScheduleRepository
+from app.services.schedules import ScheduleService
 
 DOCUMENT_URL = "https://pstu.ru/upload/schedule.xlsx"
 
@@ -34,7 +36,11 @@ class FakeScheduleSource:
         return self.content
 
 
-def build_schedule_workbook(subject: str = "БАЗЫ ДАННЫХ") -> bytes:
+def build_schedule_workbook(
+    subject: str = "БАЗЫ ДАННЫХ",
+    *,
+    second_group_subject: str | None = None,
+) -> bytes:
     workbook = Workbook()
     worksheet = workbook.active
     worksheet.title = "Расписание"
@@ -52,6 +58,11 @@ def build_schedule_workbook(subject: str = "БАЗЫ ДАННЫХ") -> bytes:
     worksheet["B4"] = "8:00"
     worksheet.merge_cells("C4:D5")
     worksheet["C4"] = f"{subject} (лек)\nдоц. Петров А.А. 402 к.А (ЭТФ)"
+    if second_group_subject is not None:
+        worksheet.merge_cells("E3:F3")
+        worksheet["E3"] = "ИВТ-25-2б"
+        worksheet.merge_cells("E4:F5")
+        worksheet["E4"] = f"{second_group_subject} (лек)"
 
     output = BytesIO()
     workbook.save(output)
@@ -87,10 +98,12 @@ def use_schedule_source(source: FakeScheduleSource) -> None:
 async def import_schedule(
     client: AsyncClient,
     headers: dict[str, str],
+    *,
+    group_name: str = "ИВТ-25-1б",
 ) -> dict[str, Any]:
     response = await client.post(
         "/api/v1/schedule/import",
-        json={"group_name": "ИВТ-25-1б", "document_url": DOCUMENT_URL},
+        json={"group_name": group_name, "document_url": DOCUMENT_URL},
         headers=headers,
     )
     assert response.status_code == 201
@@ -196,6 +209,38 @@ async def test_schedule_selection_is_per_user(client: AsyncClient) -> None:
     assert second_response.status_code == 404
 
 
+async def test_import_and_refresh_are_isolated_by_group_in_shared_workbook(
+    client: AsyncClient,
+) -> None:
+    _, first_headers = await authenticate(client)
+    _, second_headers = await authenticate(
+        client, username="second-student", email="second@example.com"
+    )
+    source = FakeScheduleSource(build_schedule_workbook(second_group_subject="АЛГЕБРА"))
+    use_schedule_source(source)
+
+    first = await import_schedule(client, first_headers)
+    second = await import_schedule(client, second_headers, group_name="ИВТ-25-2б")
+    assert first["id"] != second["id"]
+    assert second["group"]["name"] == "ИВТ-25-2б"
+    assert second["lessons"][0]["subject"] == "АЛГЕБРА"
+    assert (await client.get("/api/v1/schedule", headers=first_headers)).json() == first
+
+    source.content = build_schedule_workbook(
+        "ДИСКРЕТНАЯ МАТЕМАТИКА", second_group_subject="ГЕОМЕТРИЯ"
+    )
+    refreshed = await client.post("/api/v1/schedule/refresh", headers=first_headers)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["id"] == first["id"]
+    assert refreshed.json()["lessons"][0]["subject"] == "ДИСКРЕТНАЯ МАТЕМАТИКА"
+    assert (await client.get("/api/v1/schedule", headers=second_headers)).json() == second
+
+    refreshed = await client.post("/api/v1/schedule/refresh", headers=second_headers)
+    assert refreshed.status_code == 200
+    assert refreshed.json()["id"] == second["id"]
+    assert refreshed.json()["lessons"][0]["subject"] == "ГЕОМЕТРИЯ"
+
+
 async def test_refresh_replaces_lessons_only_when_source_changes(
     client: AsyncClient,
     session: AsyncSession,
@@ -218,6 +263,44 @@ async def test_refresh_replaces_lessons_only_when_source_changes(
     unchanged_response = await client.post("/api/v1/schedule/refresh", headers=headers)
     assert unchanged_response.status_code == 200
     assert unchanged_response.json()["lessons"][0]["id"] == changed_lesson_id
+
+
+async def test_periodic_refresh_downloads_shared_file_once_and_preserves_failed_group(
+    client: AsyncClient,
+    session: AsyncSession,
+) -> None:
+    _, first_headers = await authenticate(client)
+    _, second_headers = await authenticate(
+        client, username="second-student", email="second@example.com"
+    )
+    source = FakeScheduleSource(build_schedule_workbook(second_group_subject="АЛГЕБРА"))
+    use_schedule_source(source)
+    first = await import_schedule(client, first_headers)
+    second = await import_schedule(client, second_headers, group_name="ИВТ-25-2б")
+
+    repository = ScheduleRepository(session)
+    assert await repository.list_selected_source_urls() == [DOCUMENT_URL]
+    refresh = ScheduleService(session)
+    await refresh.refresh_selected_source(DOCUMENT_URL, source)
+    unchanged = (await client.get("/api/v1/schedule", headers=first_headers)).json()
+    assert unchanged["lessons"] == first["lessons"]
+
+    source.content = build_schedule_workbook("ДИСКРЕТНАЯ МАТЕМАТИКА")
+    previous_downloads = source.download_count
+    await refresh.refresh_selected_source(DOCUMENT_URL, source)
+    assert source.download_count == previous_downloads + 1
+    current = (await client.get("/api/v1/schedule", headers=first_headers)).json()
+    assert current["lessons"][0]["subject"] == "ДИСКРЕТНАЯ МАТЕМАТИКА"
+    assert (await client.get("/api/v1/schedule", headers=second_headers)).json()["lessons"] == (
+        second["lessons"]
+    )
+
+    await client.delete("/api/v1/schedule", headers=first_headers)
+    await client.delete("/api/v1/schedule", headers=second_headers)
+    assert await repository.list_selected_source_urls() == []
+    previous_downloads = source.download_count
+    await refresh.refresh_selected_source(DOCUMENT_URL, source)
+    assert source.download_count == previous_downloads
 
 
 async def test_clear_schedule_removes_only_user_selection(client: AsyncClient) -> None:

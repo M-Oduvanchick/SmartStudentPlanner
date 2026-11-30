@@ -1,17 +1,42 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.integrations.pnrpu.models import ParsedSchedule, ScheduleDocument
 from app.models.schedule import Schedule, ScheduleLesson, StudyGroup
+from app.models.user import User
 
 
 class ScheduleRepository:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def lock_source(self, source_url: str) -> None:
+        if self.session.get_bind().dialect.name == "postgresql":
+            # Hold the lock across both download and commit so an older response cannot win.
+            lock_key = func.hashtextextended(f"smart_student_planner:schedule:{source_url}", 0)
+            await self.session.execute(select(func.pg_advisory_xact_lock(lock_key)))
+
+    async def list_selected_source_urls(self) -> list[str]:
+        result = await self.session.scalars(
+            select(Schedule.source_url)
+            .join(User, User.schedule_id == Schedule.id)
+            .distinct()
+            .order_by(Schedule.source_url)
+        )
+        return list(result)
+
+    async def list_selected_by_source(self, source_url: str) -> list[Schedule]:
+        result = await self.session.scalars(
+            select(Schedule)
+            .where(Schedule.source_url == source_url)
+            .where(select(User.id).where(User.schedule_id == Schedule.id).exists())
+            .options(selectinload(Schedule.group))
+        )
+        return list(result)
 
     async def get_full(self, schedule_id: UUID) -> Schedule | None:
         result = await self.session.execute(
@@ -22,9 +47,9 @@ class ScheduleRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_by_source_url(self, source_url: str) -> Schedule | None:
+    async def get_by_group_and_source(self, group_id: UUID, source_url: str) -> Schedule | None:
         result = await self.session.execute(
-            select(Schedule).where(Schedule.source_url == source_url)
+            select(Schedule).where(Schedule.group_id == group_id, Schedule.source_url == source_url)
         )
         return result.scalar_one_or_none()
 
@@ -49,14 +74,19 @@ class ScheduleRepository:
         normalized_group_name: str,
         source_hash: str,
         synced_at: datetime,
+        schedule: Schedule | None = None,
     ) -> Schedule:
-        group = await self.get_or_create_group(parsed.group_name, normalized_group_name)
-        schedule = await self.get_by_source_url(document.url)
+        if schedule is None:
+            group = await self.get_or_create_group(parsed.group_name, normalized_group_name)
+            schedule = await self.get_by_group_and_source(group.id, document.url)
+            group_id = group.id
+        else:
+            group_id = schedule.group_id
         source_changed = schedule is None or schedule.source_hash != source_hash
 
         if schedule is None:
             schedule = Schedule(
-                group_id=group.id,
+                group_id=group_id,
                 document_title=document.title,
                 source_url=document.url,
                 source_hash=source_hash,
@@ -72,7 +102,6 @@ class ScheduleRepository:
             self.session.add(schedule)
             await self.session.flush()
         else:
-            schedule.group_id = group.id
             schedule.document_title = document.title
             schedule.source_hash = source_hash
             schedule.title = parsed.title

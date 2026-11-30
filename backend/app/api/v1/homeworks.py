@@ -1,10 +1,15 @@
+from http import HTTPStatus
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Response, status
 
 from app.api.dependencies import CurrentUser, DatabaseSession
 from app.schemas.homework import HomeworkCreate, HomeworkResponse, HomeworkUpdate
-from app.services.homeworks import HomeworkNotFoundError, HomeworkService
+from app.services.homeworks import (
+    HomeworkDeadlineBeforeCreationError,
+    HomeworkNotFoundError,
+    HomeworkService,
+)
 
 router = APIRouter(prefix="/homeworks", tags=["homeworks"])
 
@@ -16,13 +21,23 @@ def homework_not_found() -> HTTPException:
     )
 
 
+def invalid_homework_deadline() -> HTTPException:
+    return HTTPException(
+        status_code=HTTPStatus.UNPROCESSABLE_ENTITY,
+        detail="Homework deadline cannot be before its creation time",
+    )
+
+
 @router.post("", response_model=HomeworkResponse, status_code=status.HTTP_201_CREATED)
 async def create_homework(
     data: HomeworkCreate,
     current_user: CurrentUser,
     session: DatabaseSession,
 ) -> HomeworkResponse:
-    homework = await HomeworkService(session).create(current_user.id, data)
+    try:
+        homework = await HomeworkService(session).create(current_user.id, data)
+    except HomeworkDeadlineBeforeCreationError as error:
+        raise invalid_homework_deadline() from error
     return HomeworkResponse.model_validate(homework)
 
 
@@ -59,6 +74,8 @@ async def update_homework(
         homework = await HomeworkService(session).update(homework_id, current_user.id, data)
     except HomeworkNotFoundError as error:
         raise homework_not_found() from error
+    except HomeworkDeadlineBeforeCreationError as error:
+        raise invalid_homework_deadline() from error
     return HomeworkResponse.model_validate(homework)
 
 

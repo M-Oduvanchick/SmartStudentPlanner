@@ -37,6 +37,7 @@ class HomeworkRepository:
         description: str,
         deadline: datetime,
         priority: str,
+        created_at: datetime,
     ) -> Homework:
         homework = Homework(
             user_id=user_id,
@@ -44,6 +45,8 @@ class HomeworkRepository:
             description=description,
             deadline=deadline,
             priority=priority,
+            created_at=created_at,
+            updated_at=created_at,
         )
         self.session.add(homework)
         await self.session.flush()

@@ -16,9 +16,9 @@ services:
       - postgres_data:/var/lib/postgresql/data
 
   backend:
-    build:
+    build: &backend_build
       context: ./backend
-    environment:
+    environment: &backend_environment
       DATABASE_URL: postgresql+asyncpg://planner:planner@postgres:5432/smart_student_planner
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-development-secret-change-me}
     command: >-
@@ -29,6 +29,27 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+
+  schedule-refresh:
+    build: *backend_build
+    environment:
+      <<: *backend_environment
+      SCHEDULE_REFRESH_INTERVAL_SECONDS: ${SCHEDULE_REFRESH_INTERVAL_SECONDS:-21600}
+    command: ["python", "-m", "app.schedule_refresh"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   postgres_data:

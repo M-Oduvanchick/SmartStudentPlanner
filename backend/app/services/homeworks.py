@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,10 @@ from app.schemas.homework import HomeworkCreate, HomeworkUpdate
 
 
 class HomeworkNotFoundError(Exception):
+    pass
+
+
+class HomeworkDeadlineBeforeCreationError(Exception):
     pass
 
 
@@ -27,12 +32,16 @@ class HomeworkService:
         return homework
 
     async def create(self, user_id: UUID, data: HomeworkCreate) -> Homework:
+        created_at = datetime.now(UTC)
+        if data.deadline < created_at:
+            raise HomeworkDeadlineBeforeCreationError
         homework = await self.homeworks.create(
             user_id=user_id,
             subject=data.subject,
             description=data.description,
-            deadline=data.deadline,
+            deadline=data.deadline.astimezone(UTC),
             priority=data.priority.value,
+            created_at=created_at,
         )
         await self.session.commit()
         return homework
@@ -45,6 +54,14 @@ class HomeworkService:
     ) -> Homework:
         homework = await self.get(homework_id, user_id)
         changes = data.model_dump(exclude_unset=True)
+        if data.deadline is not None:
+            created_at = homework.created_at
+            if created_at.tzinfo is None:
+                # SQLite returns stored UTC timestamps without timezone information.
+                created_at = created_at.replace(tzinfo=UTC)
+            if data.deadline < created_at:
+                raise HomeworkDeadlineBeforeCreationError
+            changes["deadline"] = data.deadline.astimezone(UTC)
         if isinstance(changes.get("priority"), Priority):
             changes["priority"] = changes["priority"].value
         homework = await self.homeworks.update(homework, changes)

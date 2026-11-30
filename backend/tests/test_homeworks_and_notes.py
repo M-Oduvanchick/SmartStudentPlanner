@@ -1,3 +1,4 @@
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
@@ -34,7 +35,7 @@ async def create_homework(
     payload: dict[str, object] = {
         "subject": "Mathematics",
         "description": "Solve exercises 1-10",
-        "deadline": "2026-12-05T18:00:00Z",
+        "deadline": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
         "priority": "medium",
     }
     payload.update(overrides)
@@ -91,18 +92,19 @@ async def test_homework_crud_and_deadline_ordering(client: AsyncClient) -> None:
         username="student",
         email="student@example.com",
     )
+    now = datetime.now(UTC)
     later = await create_homework(
         client,
         headers,
         subject="  Physics  ",
         description="  Read chapter 4  ",
-        deadline="2026-12-10T18:00:00Z",
+        deadline=(now + timedelta(days=2)).isoformat(),
     )
     earlier = await create_homework(
         client,
         headers,
         subject="Mathematics",
-        deadline="2026-12-02T18:00:00Z",
+        deadline=(now + timedelta(days=1)).isoformat(),
     )
 
     assert later["user_id"] == user["id"]
@@ -198,7 +200,7 @@ async def test_homework_input_is_validated(client: AsyncClient) -> None:
         json={
             "subject": "Mathematics",
             "description": "Exercises",
-            "deadline": "2026-12-05T18:00:00Z",
+            "deadline": (datetime.now(UTC) + timedelta(days=1)).isoformat(),
             "priority": "urgent",
         },
         headers=headers,
@@ -214,6 +216,36 @@ async def test_homework_input_is_validated(client: AsyncClient) -> None:
     assert naive_deadline_response.status_code == 422
     assert invalid_priority_response.status_code == 422
     assert null_description_response.status_code == 422
+
+
+async def test_homework_deadline_cannot_be_before_creation(client: AsyncClient) -> None:
+    _, headers = await authenticate(client, username="student", email="student@example.com")
+    past_deadline = (datetime.now(UTC) - timedelta(days=1)).isoformat()
+    create_response = await client.post(
+        "/api/v1/homeworks",
+        headers=headers,
+        json={"subject": "Mathematics", "description": "Exercises", "deadline": past_deadline},
+    )
+    assert create_response.status_code == 422
+    assert (await client.get("/api/v1/homeworks", headers=headers)).json() == []
+
+    homework = await create_homework(client, headers)
+    path = f"/api/v1/homeworks/{homework['id']}"
+    update_response = await client.patch(
+        path,
+        headers=headers,
+        json={"deadline": past_deadline, "is_completed": True},
+    )
+    assert update_response.status_code == 422
+    assert (await client.get(path, headers=headers)).json() == homework
+
+    created_at = datetime.fromisoformat(homework["created_at"])
+    update_response = await client.patch(
+        path,
+        headers=headers,
+        json={"deadline": created_at.replace(tzinfo=UTC).isoformat()},
+    )
+    assert update_response.status_code == 200
 
 
 async def test_notes_require_authentication(client: AsyncClient) -> None:
