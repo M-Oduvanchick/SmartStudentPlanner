@@ -10,13 +10,12 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    ports:
-      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
   backend:
-    build: &backend_build
+    image: &backend_image ${BACKEND_IMAGE:-smart-student-planner-backend:local}
+    build:
       context: ./backend
     environment: &backend_environment
       DATABASE_URL: postgresql+asyncpg://planner:planner@postgres:5432/smart_student_planner
@@ -28,7 +27,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "8000:8000"
+      - "${PLANNER_API_BIND:-127.0.0.1}:${PLANNER_API_PORT:-8000}:8000"
     healthcheck:
       test:
         - CMD
@@ -41,7 +40,8 @@ services:
       start_period: 15s
 
   schedule-refresh:
-    build: *backend_build
+    image: *backend_image
+    pull_policy: never
     environment:
       <<: *backend_environment
       SCHEDULE_REFRESH_INTERVAL_SECONDS: ${SCHEDULE_REFRESH_INTERVAL_SECONDS:-21600}
@@ -50,6 +50,17 @@ services:
       backend:
         condition: service_healthy
     restart: unless-stopped
+
+  linux:
+    profiles: [demo]
+    image: ${LINUX_IMAGE:-smart-student-planner-linux:local}
+    build:
+      context: ./linux
+    environment:
+      PLANNER_API_URL: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
 
 volumes:
   postgres_data:
