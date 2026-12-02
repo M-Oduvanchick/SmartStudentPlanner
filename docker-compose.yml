@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: smart_student_planner
+      POSTGRES_USER: planner
+      POSTGRES_PASSWORD: planner
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U planner -d smart_student_planner"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  backend:
+    build:
+      context: ../SmartStudentPlanner-backend/backend
+    environment:
+      DATABASE_URL: postgresql+asyncpg://planner:planner@postgres:5432/smart_student_planner
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-local-development-secret-change-me}
+      PNRPU_BASE_URL: https://pstu.ru
+      PNRPU_SCHEDULE_PATH: /student/schedule/
+      PNRPU_REQUEST_TIMEOUT_SECONDS: "20"
+      PNRPU_MAX_SCHEDULE_FILE_SIZE_BYTES: "10485760"
+    command: >-
+      sh -c "alembic upgrade head &&
+      uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health')\" || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  linux:
+    build:
+      context: ./linux
+    environment:
+      PLANNER_API_URL: http://backend:8000
+      PLANNER_LOGIN: ${PLANNER_LOGIN:-student}
+      PLANNER_PASSWORD: ${PLANNER_PASSWORD:-secure-password}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
