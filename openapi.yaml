@@ -30,7 +30,7 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/Task'
-        '401': &id001
+        '401':
           description: Отсутствует или недействителен Bearer-токен
           content:
             application/json:
@@ -54,8 +54,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Task'
-        '401': *id001
-        '422': &id002
+        '401':
+          description: Отсутствует или недействителен Bearer-токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '422':
           description: Ошибка валидации входных данных
           content:
             application/json:
@@ -82,14 +87,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Task'
-        '401': *id001
-        '404': &id003
+        '401':
+          description: Отсутствует или недействителен Bearer-токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '404':
           description: Задача не найдена или принадлежит другому пользователю
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/HttpError'
-        '422': *id002
+        '422':
+          description: Ошибка валидации входных данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
     patch:
       tags:
       - tasks
@@ -108,9 +123,24 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Task'
-        '401': *id001
-        '404': *id003
-        '422': *id002
+        '401':
+          description: Отсутствует или недействителен Bearer-токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '404':
+          description: Задача не найдена или принадлежит другому пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '422':
+          description: Ошибка валидации входных данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
     delete:
       tags:
       - tasks
@@ -119,9 +149,24 @@ paths:
       responses:
         '204':
           description: Удалено; тело ответа отсутствует
-        '401': *id001
-        '404': *id003
-        '422': *id002
+        '401':
+          description: Отсутствует или недействителен Bearer-токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '404':
+          description: Задача не найдена или принадлежит другому пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '422':
+          description: Ошибка валидации входных данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
 components:
   securitySchemes:
     BearerAuth:
@@ -160,7 +205,6 @@ components:
           nullable: true
         priority:
           $ref: '#/components/schemas/Priority'
-          description: По умолчанию medium
     TaskUpdate:
       type: object
       description: 'Частичное изменение: все поля необязательны; для title, due_at, priority, is_completed
