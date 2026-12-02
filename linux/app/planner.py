@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 import httpx
 
@@ -7,50 +7,22 @@ class Planner:
     def __init__(self, api_client):
         self.api_client = api_client
 
-    def get_active_tasks_count(self):
-        tasks = self.api_client.get_tasks()
-        return sum(1 for task in tasks if not task.get("is_completed", False))
+    def get_summary(self, now):
+        tasks = [task for task in self.api_client.get_tasks() if not task["is_completed"]]
+        homeworks = [hw for hw in self.api_client.get_homeworks() if not hw["is_completed"]]
+        deadlines = []
+        for entries, title_key, time_key, kind in (
+            (tasks, "title", "due_at", "task"),
+            (homeworks, "subject", "deadline", "homework"),
+        ):
+            for entry in entries:
+                if entry.get(time_key):
+                    due = datetime.fromisoformat(entry[time_key].replace("Z", "+00:00")).astimezone(now.tzinfo)
+                    if due >= now:
+                        deadlines.append((due, entry[title_key], kind))
+        return len(tasks), min(deadlines, default=None), self.get_nearest_lesson(now)
 
-    def get_nearest_deadline(self):
-        """Ближайший дедлайн среди незавершённых задач и домашних заданий.
-
-        Возвращает dict с ключами: title, due_at, kind ('task' | 'homework').
-        """
-        now = datetime.now().astimezone()
-        candidates = []
-
-        for task in self.api_client.get_tasks():
-            if task.get("is_completed", False):
-                continue
-            due = self._parse_datetime(task.get("due_at"))
-            if due and due >= now:
-                candidates.append({
-                    "title": task.get("title", ""),
-                    "due_at": task.get("due_at"),
-                    "kind": "task",
-                    "_dt": due,
-                })
-
-        for hw in self.api_client.get_homeworks():
-            if hw.get("is_completed", False):
-                continue
-            due = self._parse_datetime(hw.get("deadline"))
-            if due and due >= now:
-                candidates.append({
-                    "title": hw.get("subject", ""),
-                    "due_at": hw.get("deadline"),
-                    "kind": "homework",
-                    "_dt": due,
-                })
-
-        if not candidates:
-            return None
-
-        nearest = min(candidates, key=lambda item: item["_dt"])
-        nearest.pop("_dt", None)
-        return nearest
-
-    def get_nearest_lesson(self):
+    def get_nearest_lesson(self, now):
         try:
             schedule = self.api_client.get_schedule()
         except httpx.HTTPStatusError as error:
@@ -58,36 +30,29 @@ class Planner:
                 return None
             raise
 
-        lessons = schedule.get("lessons", [])
-        if not lessons:
-            return None
+        starts_on = schedule.get("starts_on")
+        start = date.fromisoformat(starts_on) if starts_on else None
+        first_week = schedule.get("first_week_number")
+        first_day = max(now.date(), start) if start else now.date()
+        slots = {}
+        for lesson in schedule["lessons"]:
+            slots.setdefault(lesson["weekday"], []).append(lesson)
 
-        now = datetime.now().astimezone()
-        candidates = []
-        for lesson in lessons:
-            lesson_time = self._next_lesson_datetime(
-                lesson["weekday"], lesson["start_time"], now
-            )
-            candidates.append((lesson_time, lesson))
-
-        candidates.sort(key=lambda item: item[0])
-        return candidates[0][1]
-
-    @staticmethod
-    def _parse_datetime(value):
-        if not value:
-            return None
-        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
-
-    @staticmethod
-    def _next_lesson_datetime(weekday, start_time, now):
-        days_ahead = (weekday - now.isoweekday()) % 7
-        hour, minute = map(int, str(start_time)[:5].split(":"))
-        lesson_date = now.date() + timedelta(days=days_ahead)
-        lesson_datetime = datetime(
-            lesson_date.year, lesson_date.month, lesson_date.day,
-            hour, minute, tzinfo=now.tzinfo,
-        )
-        if lesson_datetime < now:
-            lesson_datetime += timedelta(days=7)
-        return lesson_datetime
+        # Every supported pattern repeats within two weeks, even when today's
+        # matching slot has already started.
+        for offset in range(15):
+            day = first_day + timedelta(days=offset)
+            week_pattern = None
+            if start and first_week is not None:
+                weeks_since_start = ((day - start).days + start.weekday()) // 7
+                week_pattern = "odd" if (first_week + weeks_since_start) % 2 else "even"
+            candidates = []
+            for lesson in slots.get(day.isoweekday(), ()):
+                if week_pattern and lesson["week_pattern"] not in ("every", week_pattern):
+                    continue
+                starts_at = datetime.combine(day, time.fromisoformat(lesson["start_time"]), now.tzinfo)
+                if starts_at >= now:
+                    candidates.append((starts_at, lesson))
+            if candidates:
+                return min(candidates, key=lambda candidate: candidate[0])
+        return None
