@@ -1,0 +1,24 @@
+x-demo-source: &demo-source
+  PNRPU_BASE_URL: http://schedule-source:8080
+
+services:
+  backend:
+    environment: *demo-source
+    depends_on:
+      schedule-source:
+        condition: service_healthy
+
+  schedule-refresh:
+    environment: *demo-source
+
+  schedule-source:
+    image: ${BACKEND_IMAGE:-smart-student-planner-backend:local}
+    pull_policy: never
+    command: ["python", "/demo/schedule_source.py"]
+    volumes:
+      - ./deploy/schedule_source.py:/demo/schedule_source.py:ro
+    healthcheck:
+      test: [CMD, python, -c, "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 10

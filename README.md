@@ -189,3 +189,5 @@ Backend скачивает Excel-файл с сайта ПНИПУ,
 
 🔗 https://github.com/M-Oduvanchick/SmartStudentPlanner
 
+Для подготовки демонстрации есть [инструкция по запуску dev-стенда](docs/dev-stand.md).
+
