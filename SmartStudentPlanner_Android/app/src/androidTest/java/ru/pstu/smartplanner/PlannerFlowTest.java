@@ -28,6 +28,7 @@ import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.RootMatchers.isDialog;
 import static androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withContentDescription;
 import static androidx.test.espresso.matcher.ViewMatchers.withHint;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
@@ -82,16 +83,17 @@ public class PlannerFlowTest {
         visible(withText("ИВТ-25-1б"));
         clickText("Выбрать дату");
         setDate(LocalDate.of(2026, 11, 30));
-        visible(withText("08:00–09:30  БАЗЫ ДАННЫХ"));
+        visible(withText("08:00–09:30"));
+        visible(withText("БАЗЫ ДАННЫХ"));
 
-        clickText("Задачи");
+        onView(withId(R.id.tab_tasks)).perform(click());
         clickText("Добавить задачу");
         onView(withHint("Название")).perform(replaceText("Подготовить отчёт"));
         chooseDeadline();
         clickText("Сохранить");
         visible(withText("Подготовить отчёт"));
 
-        clickText("Домашние задания");
+        onView(withId(R.id.tab_homework)).perform(click());
         clickText("Добавить ДЗ");
         onView(withHint("Предмет")).perform(replaceText("Базы данных"));
         onView(withHint("Описание")).perform(replaceText("Выполнить лабораторную"));
@@ -99,18 +101,19 @@ public class PlannerFlowTest {
         clickText("Сохранить");
         visible(withText("Выполнить лабораторную"));
 
-        clickText("Задачи");
+        onView(withId(R.id.tab_tasks)).perform(click());
         onView(withText("Отметить выполненным")).perform(scrollTo(), click());
         visible(withText("Выполнено · Средний"));
 
         launch(app);
         visible(withText("Аккаунт: " + username));
         visible(withText("ИВТ-25-1б"));
-        clickText("Задачи");
+        onView(withId(R.id.tab_tasks)).perform(click());
         visible(withText("Подготовить отчёт"));
         visible(withText("Выполнено · Средний"));
-        clickText("Домашние задания");
+        onView(withId(R.id.tab_homework)).perform(click());
         visible(withText("Выполнить лабораторную"));
+        onView(withContentDescription("Профиль")).perform(click());
         clickText("Выйти");
         visible(withId(R.id.btnLogin));
     }

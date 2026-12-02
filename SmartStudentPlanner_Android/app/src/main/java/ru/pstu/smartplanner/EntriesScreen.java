@@ -3,13 +3,16 @@ package ru.pstu.smartplanner;
 import android.graphics.Paint;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AlertDialog;
 
 import com.google.gson.JsonObject;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
 import java.time.OffsetDateTime;
 import java.time.ZonedDateTime;
@@ -50,48 +53,75 @@ final class EntriesScreen {
 
     void load(Section section) {
         body.removeAllViews();
-        text(body, section.title, 23, true);
         LinearLayout actions = row(body);
-        rowButton(actions, section.addAction, () -> edit(section, null));
-        rowButton(actions, "Обновить список", () -> load(section));
+        Button create = button(actions, section.addAction, () -> edit(section, null));
+        LinearLayout.LayoutParams createLayout = new LinearLayout.LayoutParams(0, -2, 1);
+        createLayout.setMarginEnd(dp(activity, 8));
+        create.setLayoutParams(createLayout);
+        iconButton(actions, R.drawable.ic_planner_refresh, "Обновить список", R.color.planner_accent)
+                .setOnClickListener(view -> load(section));
+        space(body, 12);
         activity.request(api.getEntries(activity.bearer(), section.path), entries -> render(section, entries));
     }
 
     private void render(Section section, List<PlannerEntry> entries) {
         activity.updateEntryReminders(section, entries);
         if (entries.isEmpty()) {
-            text(body, section.emptyMessage, 16, false);
+            subtle(card(body), section.emptyMessage, 16);
         }
         for (PlannerEntry entry : entries) {
-            String title = section == Section.NOTES ? "Заметка" : entry.label();
-            TextView heading = text(body, title, 18, true);
+            LinearLayout entryCard = card(body);
+            LinearLayout header = row(entryCard);
+            LinearLayout headerText = weightedColumn(header);
+            TextView heading = text(headerText, entry.label(), 18, section != Section.NOTES);
+            showActions(header, section, entry);
             if (section == Section.NOTES) {
-                text(body, entry.content, 16, false);
                 if (entry.task_id != null || entry.homework_id != null) {
-                    text(body, entry.task_id != null ? "К задаче" : "К домашнему заданию", 14, false);
+                    subtle(entryCard, entry.task_id != null ? "К задаче" : "К домашнему заданию", 14);
                 }
             } else {
                 if (entry.is_completed) {
                     heading.setPaintFlags(heading.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG);
+                    heading.setTextColor(color(activity, R.color.planner_muted));
                 }
-                text(body, (entry.is_completed ? "Выполнено" : "В работе")
-                        + " · " + priorityLabel(entry.priority), 14, false);
+                boolean high = !entry.is_completed && "high".equals(entry.priority);
+                int background = entry.is_completed ? R.color.planner_success_soft : R.color.planner_accent_soft;
+                int foreground = entry.is_completed ? R.color.planner_success : R.color.planner_accent;
+                pill(entryCard, (entry.is_completed ? "Выполнено" : "В работе")
+                                + " · " + priorityLabel(entry.priority),
+                        high ? R.color.planner_alert_soft : background, high ? R.color.planner_alert : foreground);
+                space(entryCard, 6);
                 if (entry.description != null && !entry.description.isEmpty()) {
-                    text(body, entry.description, 16, false);
+                    text(entryCard, entry.description, 16, false);
                 }
                 String deadline = section == Section.TASKS ? entry.due_at : entry.deadline;
-                text(body, "Срок: " + DATE_TIME.format(inPerm(deadline)), 14, false);
+                subtle(entryCard, "Срок: " + DATE_TIME.format(inPerm(deadline)), 14);
                 if (entry.reminder_at != null) {
-                    text(body, "Напоминание: " + DATE_TIME.format(inPerm(entry.reminder_at)), 14, false);
+                    subtle(entryCard, "Напоминание: " + DATE_TIME.format(inPerm(entry.reminder_at)), 14);
                 }
                 if (!entry.is_completed) {
-                    button(body, "Отметить выполненным", () -> complete(section, entry));
+                    space(entryCard, 6);
+                    secondaryButton(entryCard, "Отметить выполненным", () -> complete(section, entry));
                 }
             }
-            LinearLayout actions = row(body);
-            rowButton(actions, "Изменить", () -> edit(section, entry));
-            rowButton(actions, "Удалить", () -> confirmDelete(section, entry));
         }
+    }
+
+    private void showActions(LinearLayout header, Section section, PlannerEntry entry) {
+        ImageButton menu = iconButton(header, R.drawable.ic_planner_more, "Действия с записью",
+                R.color.planner_muted);
+        menu.setOnClickListener(view -> {
+            PopupMenu actions = new PopupMenu(activity, menu);
+            actions.getMenu().add("Изменить").setOnMenuItemClickListener(item -> {
+                edit(section, entry);
+                return true;
+            });
+            actions.getMenu().add("Удалить").setOnMenuItemClickListener(item -> {
+                confirmDelete(section, entry);
+                return true;
+            });
+            actions.show();
+        });
     }
 
     private void complete(Section section, PlannerEntry entry) {
@@ -104,7 +134,7 @@ final class EntriesScreen {
     }
 
     private void confirmDelete(Section section, PlannerEntry entry) {
-        new AlertDialog.Builder(activity).setTitle("Удалить запись?")
+        new MaterialAlertDialogBuilder(activity).setTitle("Удалить запись?")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", (dialog, choice) ->
                         activity.request(api.deleteEntry(activity.bearer(), section.path, entry.id), result -> {
@@ -118,7 +148,7 @@ final class EntriesScreen {
         LinearLayout fields = column(activity, 20);
         ScrollView scroll = new ScrollView(activity);
         scroll.addView(fields);
-        AlertDialog dialog = new AlertDialog.Builder(activity)
+        AlertDialog dialog = new MaterialAlertDialogBuilder(activity)
                 .setTitle(entry == null ? section.addAction : "Редактирование")
                 .setView(scroll).setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null)
                 .create();
@@ -144,8 +174,8 @@ final class EntriesScreen {
             button(fields, "Убрать напоминание", () -> reminder.set(null));
         }
         String[] priority = {entry == null ? "medium" : entry.priority};
-        Button choosePriority = button(fields, "Приоритет: " + priorityLabel(priority[0]), () -> {});
-        choosePriority.setOnClickListener(view -> new AlertDialog.Builder(activity).setTitle("Приоритет")
+        Button choosePriority = secondaryButton(fields, "Приоритет: " + priorityLabel(priority[0]), () -> {});
+        choosePriority.setOnClickListener(view -> new MaterialAlertDialogBuilder(activity).setTitle("Приоритет")
                 .setItems(PRIORITY_LABELS, (picker, index) -> {
                     priority[0] = PRIORITIES[index];
                     choosePriority.setText("Приоритет: " + PRIORITY_LABELS[index]);
@@ -194,9 +224,9 @@ final class EntriesScreen {
         String existing = entry == null || entry.task_id == null && entry.homework_id == null
                 ? "Без привязки" : entry.task_id != null ? "К задаче" : "К домашнему заданию";
         TextView link = text(fields, existing, 15, false);
-        button(fields, "Связать с задачей", () -> pickLink(Section.TASKS, links, link, dialog));
-        button(fields, "Связать с ДЗ", () -> pickLink(Section.HOMEWORKS, links, link, dialog));
-        button(fields, "Убрать привязку", () -> {
+        secondaryButton(fields, "Связать с задачей", () -> pickLink(Section.TASKS, links, link, dialog));
+        secondaryButton(fields, "Связать с ДЗ", () -> pickLink(Section.HOMEWORKS, links, link, dialog));
+        secondaryButton(fields, "Убрать привязку", () -> {
             links.addProperty("task_id", (String) null);
             links.addProperty("homework_id", (String) null);
             link.setText("Без привязки");
@@ -224,7 +254,7 @@ final class EntriesScreen {
                 return;
             }
             String[] labels = choices.stream().map(PlannerEntry::label).toArray(String[]::new);
-            new AlertDialog.Builder(activity).setTitle(section.title)
+            new MaterialAlertDialogBuilder(activity).setTitle(section.title)
                     .setItems(labels, (picker, index) -> {
                         PlannerEntry selected = choices.get(index);
                         links.addProperty("task_id", section == Section.TASKS ? selected.id : null);
@@ -270,7 +300,7 @@ final class EntriesScreen {
 
         DateField(LinearLayout fields, String label, ZonedDateTime initial) {
             this.label = label;
-            pick = button(fields, "", () -> pickDateTime(activity,
+            pick = secondaryButton(fields, "", () -> pickDateTime(activity,
                     value == null ? ZonedDateTime.now(PlannerActivity.PERM) : value, this::set));
             set(initial);
         }

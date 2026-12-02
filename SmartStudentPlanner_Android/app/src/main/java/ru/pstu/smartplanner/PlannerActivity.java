@@ -2,8 +2,10 @@ package ru.pstu.smartplanner;
 
 import android.Manifest;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.os.Bundle;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -11,6 +13,11 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
+
+import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.navigation.NavigationBarView;
 
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -33,7 +40,8 @@ public class PlannerActivity extends RussianActivity {
     private Call<?> activeCall;
     private TextView status;
     private TextView account;
-    private LinearLayout tabs;
+    private TextView screenTitle;
+    private BottomNavigationView tabs;
     private LinearLayout body;
     private ScrollView scroll;
     private ScheduleScreen schedule;
@@ -62,46 +70,100 @@ public class PlannerActivity extends RussianActivity {
 
         reminders = new ReminderScheduler(this, session);
         LinearLayout root = column(this, 0);
+        root.setBackgroundColor(color(this, R.color.planner_background));
         setContentView(root);
         applyInsets(root);
 
-        LinearLayout header = column(this, 12);
+        LinearLayout header = column(this, 0);
+        header.setPadding(dp(this, 20), dp(this, 12), dp(this, 16), dp(this, 8));
         root.addView(header);
-        account = text(header, "", 17, true);
-        status = text(header, "", 14, false);
+        LinearLayout heading = row(header);
+        LinearLayout headingText = weightedColumn(heading);
+        screenTitle = text(headingText, "Планер", 30, true);
+        account = subtle(headingText, "", 13);
+        ImageButton profile = iconButton(heading, R.drawable.ic_planner_profile, "Профиль", R.color.planner_accent);
+        profile.setBackgroundTintList(ColorStateList.valueOf(color(this, R.color.planner_accent_soft)));
+        profile.setOnClickListener(view -> openProfile());
+        status = subtle(header, "", 14);
         status.setAccessibilityLiveRegion(TextView.ACCESSIBILITY_LIVE_REGION_POLITE);
         status.setVisibility(TextView.GONE);
 
-        tabs = column(this, 0);
-        header.addView(tabs);
-        LinearLayout firstRow = row(tabs);
-        rowButton(firstRow, "Расписание", () -> showSection(null));
-        rowButton(firstRow, "Задачи", () -> showSection(EntriesScreen.Section.TASKS));
-        LinearLayout secondRow = row(tabs);
-        rowButton(secondRow, "Домашние задания", () -> showSection(EntriesScreen.Section.HOMEWORKS));
-        rowButton(secondRow, "Заметки", () -> showSection(EntriesScreen.Section.NOTES));
-        tabs.setVisibility(LinearLayout.GONE);
-
         scroll = new ScrollView(this);
+        scroll.setClipToPadding(false);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        body = column(this, 16);
+        body = column(this, 0);
+        body.setPadding(dp(this, 20), dp(this, 6), dp(this, 20), dp(this, 14));
         scroll.addView(body);
-        LinearLayout footer = column(this, 8);
-        root.addView(footer);
-        LinearLayout footerActions = row(footer);
-        reminderToggle = button(footerActions, "", this::toggleReminders);
-        reminderToggle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
-        reminderToggle.setEnabled(false);
-        updateReminderLabel();
-        rowButton(footerActions, "Выйти", () -> returnToLogin(false));
 
         LocalDate day = state == null ? LocalDate.now(PERM) : LocalDate.ofEpochDay(state.getLong("day"));
         if (state != null && state.getString("section") != null) {
             section = EntriesScreen.Section.valueOf(state.getString("section"));
         }
+        setupTabs(root);
         schedule = new ScheduleScreen(this, body, day);
         entries = new EntriesScreen(this, body);
         loadAccount();
+    }
+
+    private void setupTabs(LinearLayout root) {
+        tabs = new BottomNavigationView(this);
+        tabs.inflateMenu(R.menu.planner_tabs);
+        tabs.setBackgroundColor(color(this, R.color.planner_surface));
+        tabs.setElevation(dp(this, 5));
+        tabs.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        ColorStateList colors = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}},
+                new int[]{color(this, R.color.planner_accent), color(this, R.color.planner_muted)});
+        tabs.setItemTextColor(colors);
+        tabs.setItemIconTintList(colors);
+        tabs.setItemActiveIndicatorEnabled(true);
+        tabs.setItemActiveIndicatorColor(ColorStateList.valueOf(color(this, R.color.planner_accent_soft)));
+        int selected = R.id.tab_schedule;
+        if (section == EntriesScreen.Section.TASKS) {
+            selected = R.id.tab_tasks;
+        } else if (section == EntriesScreen.Section.HOMEWORKS) {
+            selected = R.id.tab_homework;
+        } else if (section == EntriesScreen.Section.NOTES) {
+            selected = R.id.tab_notes;
+        }
+        tabs.setSelectedItemId(selected);
+        tabs.setOnItemSelectedListener(item -> {
+            if (activeCall != null) {
+                return false;
+            }
+            showSection(sectionFor(item.getItemId()));
+            return true;
+        });
+        tabs.setOnItemReselectedListener(item -> showSection(section));
+        tabs.setVisibility(LinearLayout.GONE);
+        root.addView(tabs, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private static EntriesScreen.Section sectionFor(int tabId) {
+        if (tabId == R.id.tab_tasks) {
+            return EntriesScreen.Section.TASKS;
+        }
+        if (tabId == R.id.tab_homework) {
+            return EntriesScreen.Section.HOMEWORKS;
+        }
+        if (tabId == R.id.tab_notes) {
+            return EntriesScreen.Section.NOTES;
+        }
+        return null;
+    }
+
+    private void openProfile() {
+        LinearLayout content = column(this, 20);
+        reminderToggle = secondaryButton(content, "", this::toggleReminders);
+        reminderToggle.setEnabled(session.account() != null);
+        updateReminderLabel();
+        AlertDialog dialog = new MaterialAlertDialogBuilder(this).setTitle("Профиль")
+                .setView(content)
+                .setNegativeButton("Закрыть", null)
+                .setPositiveButton("Выйти", (ignored, choice) -> returnToLogin(false))
+                .create();
+        dialog.setOnDismissListener(ignored -> reminderToggle = null);
+        dialog.show();
     }
 
     private void loadAccount() {
@@ -109,7 +171,9 @@ public class PlannerActivity extends RussianActivity {
         button(body, "Повторить подключение", this::loadAccount);
         request(ApiClient.getApi().getMe(bearer()), user -> {
             session.saveAccount(user.id);
-            reminderToggle.setEnabled(true);
+            if (reminderToggle != null) {
+                reminderToggle.setEnabled(true);
+            }
             syncReminders();
             account.setText("Аккаунт: " + user.username);
             tabs.setVisibility(LinearLayout.VISIBLE);
@@ -124,7 +188,9 @@ public class PlannerActivity extends RussianActivity {
         section = next;
         showStatus("");
         scroll.scrollTo(0, 0);
-        setTitle(next == null ? "Расписание" : next.title);
+        String title = next == null ? "Расписание" : next.title;
+        setTitle(title);
+        screenTitle.setText(title);
         if (next == null) {
             schedule.load();
         } else {
@@ -179,7 +245,9 @@ public class PlannerActivity extends RussianActivity {
     }
 
     private void updateReminderLabel() {
-        reminderToggle.setText(session.remindersEnabled() ? "Отключить напоминания" : "Включить напоминания");
+        if (reminderToggle != null) {
+            reminderToggle.setText(session.remindersEnabled() ? "Отключить напоминания" : "Включить напоминания");
+        }
     }
 
     private void syncReminders() {

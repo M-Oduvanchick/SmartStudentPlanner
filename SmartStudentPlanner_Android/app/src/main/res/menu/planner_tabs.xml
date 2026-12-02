@@ -1,0 +1,7 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/tab_schedule" android:icon="@drawable/ic_planner_calendar" android:title="Расписание" />
+    <item android:id="@+id/tab_tasks" android:icon="@drawable/ic_planner_tasks" android:title="Задачи" />
+    <item android:id="@+id/tab_homework" android:icon="@drawable/ic_planner_homework" android:title="ДЗ" app:contentDescription="Домашние задания" />
+    <item android:id="@+id/tab_notes" android:icon="@drawable/ic_planner_notes" android:title="Заметки" />
+</menu>
