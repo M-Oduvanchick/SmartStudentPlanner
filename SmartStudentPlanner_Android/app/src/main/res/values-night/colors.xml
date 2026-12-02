@@ -1,0 +1,14 @@
+<resources>
+    <color name="planner_background">#181625</color>
+    <color name="planner_surface">#242134</color>
+    <color name="planner_border">#3B3651</color>
+    <color name="planner_ink">#F4EEFF</color>
+    <color name="planner_muted">#C2BAD8</color>
+    <color name="planner_accent">#C7B9FF</color>
+    <color name="planner_on_accent">#2D205D</color>
+    <color name="planner_accent_soft">#39305B</color>
+    <color name="planner_success">#A4E8C9</color>
+    <color name="planner_success_soft">#213D36</color>
+    <color name="planner_alert">#FFAEBB</color>
+    <color name="planner_alert_soft">#4D2B3C</color>
+</resources>
