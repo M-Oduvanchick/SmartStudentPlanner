@@ -75,6 +75,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
       - name: Install Android SDK packages
         run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
       - name: Build and test debug APK
