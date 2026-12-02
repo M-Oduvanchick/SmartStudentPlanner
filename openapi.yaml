@@ -1,0 +1,263 @@
+openapi: 3.0.3
+info:
+  title: Smart Student Planner — API задач (MVP)
+  version: 1.0.0
+  description: Контракт REST API задач для Android- и Linux-клиентов; соответствует backend ветки dev
+    на SHA d248c843.
+servers:
+- url: http://10.0.2.2:8000
+  description: Android Emulator → Windows → VM (локальная демонстрация)
+- url: http://192.168.56.10:8000
+  description: Backend в Ubuntu VM, сеть Host-Only
+tags:
+- name: tasks
+  description: Управление задачами пользователя
+security:
+- BearerAuth: []
+paths:
+  /api/v1/tasks:
+    get:
+      tags:
+      - tasks
+      summary: Получить список своих задач
+      operationId: listTasks
+      responses:
+        '200':
+          description: Список задач в порядке сроков выполнения
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Task'
+        '401': &id001
+          description: Отсутствует или недействителен Bearer-токен
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+    post:
+      tags:
+      - tasks
+      summary: Создать задачу
+      operationId: createTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreate'
+      responses:
+        '201':
+          description: Задача создана
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401': *id001
+        '422': &id002
+          description: Ошибка валидации входных данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationError'
+  /api/v1/tasks/{task_id}:
+    parameters:
+    - name: task_id
+      in: path
+      required: true
+      description: UUID задачи
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - tasks
+      summary: Получить свою задачу
+      operationId: getTask
+      responses:
+        '200':
+          description: Найденная задача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401': *id001
+        '404': &id003
+          description: Задача не найдена или принадлежит другому пользователю
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HttpError'
+        '422': *id002
+    patch:
+      tags:
+      - tasks
+      summary: Частично изменить задачу, включая статус выполнения
+      operationId: updateTask
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdate'
+      responses:
+        '200':
+          description: Обновлённая задача
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401': *id001
+        '404': *id003
+        '422': *id002
+    delete:
+      tags:
+      - tasks
+      summary: Удалить свою задачу
+      operationId: deleteTask
+      responses:
+        '204':
+          description: Удалено; тело ответа отсутствует
+        '401': *id001
+        '404': *id003
+        '422': *id002
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Priority:
+      type: string
+      enum:
+      - low
+      - medium
+      - high
+      description: Приоритет задачи
+    TaskCreate:
+      type: object
+      required:
+      - title
+      - due_at
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        due_at:
+          type: string
+          format: date-time
+          description: Дата/время с часовым поясом
+        reminder_at:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+          description: По умолчанию medium
+    TaskUpdate:
+      type: object
+      description: 'Частичное изменение: все поля необязательны; для title, due_at, priority, is_completed
+        запрещён null.'
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 5000
+        due_at:
+          type: string
+          format: date-time
+        reminder_at:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        is_completed:
+          type: boolean
+    Task:
+      type: object
+      required:
+      - id
+      - user_id
+      - title
+      - description
+      - due_at
+      - reminder_at
+      - priority
+      - is_completed
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        due_at:
+          type: string
+          format: date-time
+        reminder_at:
+          type: string
+          format: date-time
+          nullable: true
+        priority:
+          $ref: '#/components/schemas/Priority'
+        is_completed:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    HttpError:
+      type: object
+      required:
+      - detail
+      properties:
+        detail:
+          type: string
+          example: Task not found
+    ValidationIssue:
+      type: object
+      required:
+      - loc
+      - msg
+      - type
+      properties:
+        loc:
+          type: array
+          items:
+            oneOf:
+            - type: string
+            - type: integer
+        msg:
+          type: string
+        type:
+          type: string
+    ValidationError:
+      type: object
+      required:
+      - detail
+      properties:
+        detail:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationIssue'
