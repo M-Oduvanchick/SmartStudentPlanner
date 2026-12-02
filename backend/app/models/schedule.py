@@ -47,6 +47,7 @@ class Schedule(Base):
             "semester IN ('fall', 'spring', 'unknown')",
             name="ck_schedules_semester",
         ),
+        UniqueConstraint("group_id", "source_url", name="uq_schedules_group_id_source_url"),
         Index("ix_schedules_group_id", "group_id"),
     )
 
@@ -57,7 +58,7 @@ class Schedule(Base):
         nullable=False,
     )
     document_title: Mapped[str] = mapped_column(String(500), nullable=False)
-    source_url: Mapped[str] = mapped_column(String(2048), nullable=False, unique=True)
+    source_url: Mapped[str] = mapped_column(String(2048), nullable=False)
     source_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     title: Mapped[str] = mapped_column(String(500), nullable=False)
     sheet_name: Mapped[str] = mapped_column(String(100), nullable=False)

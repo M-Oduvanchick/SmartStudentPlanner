@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     pnrpu_schedule_path: str = "/student/schedule/"
     pnrpu_request_timeout_seconds: float = Field(default=20, gt=0)
     pnrpu_max_schedule_file_size_bytes: int = Field(default=10 * 1024 * 1024, gt=0)
+    schedule_refresh_interval_seconds: int = Field(default=21600, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",
